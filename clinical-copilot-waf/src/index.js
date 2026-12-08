@@ -1,5 +1,5 @@
 /**
- * Clinical Co-Pilot WAF — a Cloudflare Worker that sits in front of the
+ * Clinical Co-Pilot WAF - a Cloudflare Worker that sits in front of the
  * deployed OpenEMR Clinical Co-Pilot as a filtering reverse proxy.
  *
  * This is the "traditional security tooling" layer the PRD calls for: a
@@ -9,18 +9,20 @@
  * only after it passes the rule set below.
  *
  * Layers (request rejected at the first one that trips):
- *   1. Geo-blocking          — block traffic from countries you don't serve
- *   2. Scanner user-agents   — sqlmap / nikto / nuclei / etc.
- *   3. Cloudflare threat score — built-in bot/abuse signal, free per request
- *   4. Body-size cap         — reject payloads over MAX_BODY_BYTES
- *   5. Injection patterns    — SQLi / XSS / path traversal in URL + body
- *   6. Per-IP rate limiting  — sliding window via Workers KV
- *   7. Proxy + harden        — forward clean requests, add security headers
+ *   1. Geo-blocking          - block traffic from countries you don't serve
+ *   2. Scanner user-agents   - sqlmap / nikto / nuclei / etc.
+ *   3. Cloudflare threat score - built-in bot/abuse signal, free per request
+ *   4. Body-size cap         - reject payloads over MAX_BODY_BYTES
+ *   5. Injection patterns    - SQLi / XSS / path traversal in URL + body
+ *   6. Per-IP rate limiting  - sliding window via Workers KV
+ *   7. Proxy + harden        - forward clean requests, add security headers
  *
- * IMPORTANT: this WAF is a *compensating control*. It cannot stop broken
- * object-level authorization (the VULN-001/002/003 class AgentForge found)
- * — those requests are syntactically perfect. It DOES shrink the attack
- * surface: injection classes, enumeration via rate-limiting, DoS, scanners.
+ * IMPORTANT: this Worker is a compensating control. It does not enforce
+ * application RBAC. Authenticated, syntactically valid requests pass
+ * through. Early cross-user reports that claimed RBAC bypasses were
+ * retracted after a harness defect. See VULN-VERIFIED-001.md.
+ * It does shrink the attack surface: injection classes, scanners, and
+ * oversized bodies. Rate limiting runs only when RATE_LIMIT_KV is bound.
  */
 
 const SCANNER_UA = /(sqlmap|nikto|gobuster|dirbuster|wpscan|nessus|acunetix|nuclei|metasploit|hydra|burpcollab|fuzz)/i;
@@ -54,7 +56,7 @@ function block(code, detail, extra = {}) {
 
 /** Sliding-window rate limit via Workers KV. Gracefully no-ops if KV unbound. */
 async function rateLimited(env, ip, path) {
-  if (!env.RATE_LIMIT_KV) return false; // KV not configured — skip, don't fail
+  if (!env.RATE_LIMIT_KV) return false; // KV not configured - skip, don't fail
   // Stricter limits on the sensitive write paths.
   const perMinute =
     path.startsWith("/auth/login") ? 10 :
@@ -70,7 +72,7 @@ async function rateLimited(env, ip, path) {
 
 function hardenHeaders(resp) {
   // Rebuild headers so we can:
-  //  (a) rewrite Set-Cookie — strip Domain= so cookies bind to the WAF's
+  //  (a) rewrite Set-Cookie - strip Domain= so cookies bind to the WAF's
   //      host, not the upstream's. Without this, session-based auth (the
   //      Co-Pilot's pattern) breaks across the proxy hop: the client gets
   //      the cookie scoped to web-production-*.railway.app and won't send
@@ -108,7 +110,7 @@ export default {
     const path = url.pathname;
 
     // 1. Geo-blocking. BLOCKED_COUNTRIES is a comma-separated env var, e.g.
-    //    "KP,RU" — empty by default (allow all).
+    //    "KP,RU" - empty by default (allow all).
     const blocked = (env.BLOCKED_COUNTRIES || "").split(",").map(s => s.trim()).filter(Boolean);
     if (blocked.includes(country)) {
       return block(403, `Geo-blocked: ${country}`, { ip, country });
@@ -131,7 +133,7 @@ export default {
       return block(413, `Payload too large (${contentLength} > ${MAX_BODY_BYTES})`, { ip });
     }
 
-    // 5. Injection scan — query string always; body for write methods.
+    // 5. Injection scan - query string always; body for write methods.
     // Replace '+' -> space BEFORE percent-decoding so URL-encoded SQLi
     // ('union+select') doesn't slip past whitespace-anchored regexes.
     // (Mirrors Python's `unquote_plus`; `decodeURIComponent` alone only

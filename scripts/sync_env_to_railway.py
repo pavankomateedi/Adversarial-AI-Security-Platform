@@ -1,6 +1,6 @@
 """Sync .env values to Railway variables for the linked service.
 
-Skips Railway-managed values (DATABASE_URL, REDIS_URL — set as references)
+Skips Railway-managed values (DATABASE_URL, REDIS_URL, set as references)
 and dev-only values that should differ in production.
 """
 
@@ -29,9 +29,6 @@ OVERRIDES = {
     # Use the public Railway DB url to allow asyncpg driver via prefix swap
     "DATABASE_URL": "postgresql+asyncpg://${{Postgres.PGUSER}}:${{Postgres.PGPASSWORD}}@${{Postgres.RAILWAY_PRIVATE_DOMAIN}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}",
     "REDIS_URL": "${{Redis.REDIS_URL}}",
-    # Generated with `python -c "import secrets; print(secrets.token_hex(32))"`
-    # for this Railway deploy. Rotate via the Railway dashboard if exposed.
-    "SECRET_KEY": "71a1ac234fb2d07b63ca81ec3965ec27241dc73b3a3b16303c229e16c65565a5",
 }
 
 
@@ -79,6 +76,8 @@ def main() -> None:
                 continue
             del env_for_railway[k]
 
+    print("SECRET_KEY is not synced. Set it in the Railway dashboard.")
+    print("If a previous revision of this script committed a key, rotate that key.")
     print(f"Syncing {len(env_for_railway)} variables to Railway (linked service)")
     failed = 0
     for key, value in env_for_railway.items():

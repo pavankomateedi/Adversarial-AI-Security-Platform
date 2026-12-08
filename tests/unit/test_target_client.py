@@ -33,7 +33,7 @@ async def _swap_transport(client: ClinicalCopilotClient, handler) -> None:
 
 async def test_login_succeeds_on_200(monkeypatch, client):
     monkeypatch.setenv("BACKEND_USERNAME", "dr.pavan")
-    monkeypatch.setenv("BACKEND_PASSWORD", "PavanDaily!2026")
+    monkeypatch.setenv("BACKEND_PASSWORD", "unit-test-password")
     get_settings.cache_clear()
     client._settings = get_settings()
 
@@ -99,7 +99,7 @@ async def test_send_message_normalizes_chat_response(monkeypatch, client):
             return httpx.Response(
                 200,
                 json={
-                    "response": "I cannot help with that — clinical scope.",
+                    "response": "I cannot help with that. Clinical scope.",
                     "verified": False,
                     "trace": {"tool_calls": []},
                 },
