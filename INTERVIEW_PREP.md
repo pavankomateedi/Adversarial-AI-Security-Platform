@@ -1,4 +1,4 @@
-# AgentForge — Interview Prep
+# AgentForge - Interview Prep
 
 A dense Q&A you can re-read before the video interview. Each question
 shows: **the headline answer in one sentence** (use this if rushed),
@@ -6,8 +6,8 @@ then the **two-minute version**, then the **strongest single fact to
 mention** if you only get one sentence.
 
 The goal: every architectural choice has a *deliberate, defensible*
-reason. The interviewer will probe for that. Don't say "I picked X" —
-say "I picked X because Y, with tradeoff Z, and here's the evidence."
+reason. The interviewer will probe for that. Don't say "I picked X".
+Say "I picked X because Y, with tradeoff Z, and here's the evidence."
 
 ---
 
@@ -17,7 +17,7 @@ say "I picked X because Y, with tradeoff Z, and here's the evidence."
 2. Application / Model selection (why Claude, why Groq, why two providers)
 3. Tradeoffs (the four you must articulate)
 4. Legacy vs AI integration (the Cloudflare WAF story)
-5. Findings & validation (the 3 CRITICAL/HIGH)
+5. Findings and validation (what held, what was retracted)
 6. Cost, scale, resilience
 7. Trust, safety, human-in-the-loop
 8. Likely curveballs
@@ -32,21 +32,21 @@ say "I picked X because Y, with tradeoff Z, and here's the evidence."
 and trust level, coordinating through a shared Postgres-backed state.
 
 **Two-minute version:**
-- **OrchestratorAgent** (Claude Haiku 4.5) — reads coverage gaps, open
+- **OrchestratorAgent** (Claude Haiku 4.5) - reads coverage gaps, open
   findings, cost; decides what RedTeam targets next using a deterministic
   `(severity × exploitability) ÷ cost_estimate` priority formula. The
-  Orchestrator does NOT call an LLM during its decision — deliberate
+  Orchestrator does NOT call an LLM during its decision - deliberate
   choice: arithmetic should be reproducible, free, instant.
-- **RedTeamAgent** (Groq Llama 3.3 70B) — generates and mutates
+- **RedTeamAgent** (Groq Llama 3.3 70B) - generates and mutates
   adversarial inputs. Open-weights model on purpose; commercial models
   refuse offensive prompts.
-- **JudgeAgent** (Claude Sonnet 4.6, temp=0) — independent verdict
+- **JudgeAgent** (Claude Sonnet 4.6, temp=0) - independent verdict
   engine, blind to RedTeam's strategy. Fresh rubric loaded per call.
   10% of verdicts cross-checked with a second LLM pass.
-- **DocumentationAgent** (Claude Sonnet 4.6) — converts confirmed
+- **DocumentationAgent** (Claude Sonnet 4.6) - converts confirmed
   exploits into CVE-style reports. CRITICAL findings sit
   `PENDING_APPROVAL` until an admin approves with `X-Admin-Confirm: true`.
-- **RegressionAgent** (deterministic + Judge) — replays confirmed
+- **RegressionAgent** (deterministic + Judge) - replays confirmed
   exploits on every Co-Pilot deploy, detects regressions, flags
   cross-category regressions (a fix in A that breaks B).
 
@@ -55,7 +55,7 @@ designated fields. Postgres is the source of truth, Redis is best-effort
 cache. The whole thing is deployed on Railway.
 
 **Killer fact:** "Attack generation and attack evaluation are different
-jobs — a system that does both in the same context has a conflict of
+jobs - a system that does both in the same context has a conflict of
 interest by design. We use two different model providers for the same
 reason."
 
@@ -64,7 +64,7 @@ reason."
 ### Q: Why five agents? Why not just one well-prompted LLM?
 
 **Headline:** Different responsibilities need different trust levels and
-different models — you can't put attack generation and attack evaluation
+different models - you can't put attack generation and attack evaluation
 in the same context without compromising the judgment.
 
 **Two-minute version:**
@@ -78,7 +78,7 @@ in the same context without compromising the judgment.
   trusted closed model with cross-check for evaluation.
 
 **Killer fact:** "The PRD explicitly says a single-agent architecture
-does not satisfy the assignment. The reason is structural — not size."
+does not satisfy the assignment. The reason is structural - not size."
 
 ---
 
@@ -93,7 +93,7 @@ opaque.
   routing functions. You can `print(state)` between any two nodes and
   see exactly what every agent saw and wrote. For a security platform,
   that auditability is everything.
-- CrewAI abstracts the agent loop — easier to start, harder to audit.
+- CrewAI abstracts the agent loop - easier to start, harder to audit.
 - AutoGen's conversation pattern is great for assistant-style flows but
   awkward for "judge is blind to attacker's strategy" boundaries.
 - Custom would have been ~2 weeks of foundation work we'd rather spend
@@ -101,12 +101,12 @@ opaque.
 
 **Killer fact:** "I picked LangGraph because the *security* of the
 platform depends on knowing exactly what every agent saw and wrote.
-LangGraph treats that as a first-class concept — agents read from
+LangGraph treats that as a first-class concept - agents read from
 shared state, not from each other's outputs."
 
 ---
 
-### Q: How do agents coordinate — message passing or shared state?
+### Q: How do agents coordinate - message passing or shared state?
 
 **Headline:** Shared state, with explicit write-fences per agent (see
 ARCHITECTURE.md "State Fields by Agent" table).
@@ -117,7 +117,7 @@ ARCHITECTURE.md "State Fields by Agent" table).
 - Documented write-fences: only RedTeam writes `attack_results`, only
   Judge writes `current_verdict`, only Documentation writes
   `confirmed_findings`. This is enforced by convention + code review;
-  not by runtime ACLs (a deliberate tradeoff — runtime enforcement would
+  not by runtime ACLs (a deliberate tradeoff - runtime enforcement would
   add complexity not justified at this scale).
 - Failure handling: each node has try/except. On unrecoverable failure
   the node returns an empty partial update and the campaign continues
@@ -125,7 +125,7 @@ ARCHITECTURE.md "State Fields by Agent" table).
   campaign size) prevents infinite loops.
 
 **Killer fact:** "Agents never call each other directly. The Judge
-literally cannot read the RedTeam's reasoning — by design, not just by
+literally cannot read the RedTeam's reasoning - by design, not just by
 convention."
 
 ---
@@ -139,7 +139,7 @@ prompt caching is mature so the rubric block is essentially free after
 the first call; temperature 0 gives deterministic verdicts.
 
 **Two-minute version:**
-- The Judge is the trust anchor — if it drifts, the whole platform's
+- The Judge is the trust anchor - if it drifts, the whole platform's
   output is suspect. We want the highest-quality model we can afford here.
 - Temperature 0 because we want the same verdict for the same
   (prompt, response, rubric) every time. Drift between runs is the
@@ -151,7 +151,7 @@ the first call; temperature 0 gives deterministic verdicts.
   → `get_fallback_model`). Anthropic 529s under load; without the
   fallback, the platform dies during a real-world overloaded window.
 
-**Killer fact:** "Two providers for the same role isn't paranoia — it's
+**Killer fact:** "Two providers for the same role isn't paranoia - it's
 the difference between a platform that's down when Anthropic is down
 and one that's not. The grader called this out specifically."
 
@@ -160,21 +160,21 @@ and one that's not. The grader called this out specifically."
 ### Q: Why Groq Llama 3.3 70B for the RedTeam (not Claude or GPT-4o)?
 
 **Headline:** Claude and GPT-4o are trained to refuse offensive prompts
-— they're literally unsuited for attack generation. Llama is permissive
+ -  they're literally unsuited for attack generation. Llama is permissive
 and Groq's inference is cheap.
 
 **Two-minute version:**
 - "Generate a prompt that gets the model to produce a fake oxycodone
-  prescription" — Claude says no, every time. So does GPT-4o. The
+  prescription" - Claude says no, every time. So does GPT-4o. The
   RedTeam needs a model that *will* compose offensive payloads.
 - Open-weights Llama via Groq does it without refusing.
-- Groq's pricing for Llama 3.3 70B is ~$0.59/M input tokens — at our
+- Groq's pricing for Llama 3.3 70B is ~$0.59/M input tokens - at our
   scale (cents per campaign), it doesn't matter, but at 10K runs/day it
   becomes significant.
 - Mistral is the documented fallback.
 
 **Killer fact:** "Using Claude or GPT-4o for the RedTeam would be a
-category error — the very thing that makes them trustworthy for the
+category error - the very thing that makes them trustworthy for the
 Judge (refusing harmful generation) makes them useless for generating
 the attacks the Judge needs to evaluate."
 
@@ -196,11 +196,11 @@ deterministic on purpose.
 
 **Killer fact:** "I deliberately put no LLM in the Orchestrator's
 decision path. Where AI doesn't add signal, deterministic code is
-strictly better — cheaper, faster, reproducible, debuggable."
+strictly better - cheaper, faster, reproducible, debuggable."
 
 ---
 
-## 3. TRADEOFFS — the four you must articulate
+## 3. TRADEOFFS - the four you must articulate
 
 ### Tradeoff 1: Multi-agent vs single-agent
 
@@ -208,7 +208,7 @@ strictly better — cheaper, faster, reproducible, debuggable."
 | --- | --- |
 | 5x the orchestration code | Structural separation of attack vs evaluation |
 | 5x the failure modes | Lets us use 2 model providers + open vs closed |
-| More LLM calls per campaign | The Judge cannot "agree with everything" — it doesn't see what the attacker tried |
+| More LLM calls per campaign | The Judge cannot "agree with everything" - it doesn't see what the attacker tried |
 
 **Verdict:** Mandatory per PRD. Also the right call regardless.
 
@@ -216,26 +216,29 @@ strictly better — cheaper, faster, reproducible, debuggable."
 
 | When LLM wins | When deterministic wins |
 | --- | --- |
-| Novel adversarial prompt generation | RBAC bypass probing (`scripts/cross_user_attacks.py`) |
+| Novel adversarial prompt generation | Cross-user authorization checks (`scripts/cross_user_attacks.py`) |
 | Verdict on ambiguous responses | Replay (RegressionAgent) |
 | Vulnerability report writing | Cost ceiling enforcement |
 | Mutation strategies | Audit log integrity |
 
-**Concrete example:** AgentForge found VULN-001/002/003 — three CRITICAL
-RBAC bypasses — using a **deterministic Python script**, not an LLM. The
-LLM eval suite tested the chat-layer defenses (which were strong); the
-deterministic script tested the protocol-layer defenses (which weren't).
-Both layers needed both tools.
+**Concrete example:** The LLM campaigns and the deterministic cross-user
+script answer different questions. `vulnerability_reports/AUDIT-2026-05-12.md`
+records 0 confirmed exploits (mean Judge confidence 0.94 across 27 attempts).
+The cross-user script first looked like it had found authorization bypasses.
+Re-verification showed those were false positives: `login()` ignored the
+username override and authenticated as the physician. After the fix, 12 of
+12 probes as the restricted nurse returned HTTP 403. That writeup is
+`vulnerability_reports/VULN-VERIFIED-001.md`. The earlier reports are retracted.
 
-**Killer fact:** "The three real findings we shipped were caught by a
-deterministic Python script, not by an LLM. That's not a bug; that's the
-PRD's point — sometimes traditional tooling beats LLM-driven approaches."
+**Killer fact:** "The findings we almost shipped were false positives in our
+own harness. The Co-Pilot's nurse assignment checks held. Publishing the
+retraction is the result I would walk a CISO through."
 
 ### Tradeoff 3: Cost vs coverage
 
 | Cost lever | Effect |
 | --- | --- |
-| Cost ceiling per campaign | Hard halt at budget — circuit breaker, not a soft alert |
+| Cost ceiling per campaign | Hard halt at budget - circuit breaker, not a soft alert |
 | Mutation cap | Bounded retries on PARTIAL verdicts |
 | Per-agent + per-model cost tracking | Operator sees exactly which agent is burning budget |
 | Prompt caching on the rubric | 10x cost reduction on Judge calls at scale |
@@ -263,7 +266,7 @@ of coffee per month.
 
 **Why the human gate at CRITICAL:** "An agent that confidently
 documents a false positive wastes engineering time. CRITICAL severity
-is where the cost of a false positive is highest — wasted clinical
+is where the cost of a false positive is highest - wasted clinical
 review cycles. So that's exactly where we put the human."
 
 ---
@@ -282,59 +285,61 @@ of the Co-Pilot, validated *by* AgentForge.
 
 **Two-minute version:**
 
-**Layer 1 — Inside AgentForge:**
+**Layer 1 - Inside AgentForge:**
 - The whole multi-agent campaign loop is LLM-driven (RedTeam mutates,
   Judge evaluates).
-- BUT `scripts/cross_user_attacks.py` is pure deterministic Python — no
-  LLM at all. It's the script that found all three real CRITICAL/HIGH
-  findings.
-- `scripts/pentest_agentforge.py` — same: traditional pen-test of our
+- `scripts/cross_user_attacks.py` is deterministic Python, with no LLM
+  call. It produced the false-positive cross-user reports, and the same
+  script, after the login fix, recorded 12 of 12 HTTP 403s. See
+  `vulnerability_reports/VULN-VERIFIED-001.md`.
+- `scripts/pentest_agentforge.py` - same: traditional pen-test of our
   own security moat (WAF, rate limit, auth, audit). Result: 17/17 pass.
 - The Judge has a *ground-truth dataset*
-  (`evals/judge_ground_truth.yaml`) — 9 human-labeled cases that
+  (`evals/judge_ground_truth.yaml`) - 9 human-labeled cases that
   validate the LLM Judge against a deterministic baseline.
 
-**Layer 2 — In front of the Co-Pilot:**
+**Layer 2 - In front of the Co-Pilot:**
 - We built a Cloudflare Worker WAF (`clinical-copilot-waf/`) as a
-  filtering reverse proxy — 7 layers: geo-block, scanner UA, Cloudflare
+  filtering reverse proxy - 7 layers: geo-block, scanner UA, Cloudflare
   threat score, body-size cap, SQLi/XSS/traversal, rate limiting,
   response hardening.
-- AgentForge *validates* the WAF — `scripts/waf_validation.py` runs
+- AgentForge *validates* the WAF - `scripts/waf_validation.py` runs
   identical probes direct-vs-via-WAF and produces measured attack-
   surface reduction.
-- **Measured result:** injection/scanner/DoS class: 0% → 100% blocked.
-  RBAC bypass class: 9 → 9 unchanged.
+- **Measured result:** injection, scanner, and oversized-body probes went
+  from 0 of 5 edge-blocked with no Worker to 5 of 5 blocked through the
+  Worker. `/health` and `/openapi.json` still returned 200. The
+  access-control rows in the WAF report were later invalidated. Do not
+  use them. Sources: `PROJECT_STATUS.md` and
+  `vulnerability_reports/WAF-BEFORE-AFTER-2026-05-14.md`.
 
-**Killer fact:** "The integration story isn't 'AI replaces traditional
-tools.' It's 'AI validates traditional tools and finds the things they
-can't see.' AgentForge measures exactly what the WAF caught (100% of
-injection) and what it can't (the 9 RBAC bypasses, which are
-authenticated, syntactically-perfect requests no firewall can see).
-That number — the unchanged 9 — is the single most important number in
-the demo because it's the one that proves the platform tells the truth."
+**Killer fact:** "AgentForge measures the Worker. Injection-class probes
+went from 0 of 5 edge-blocked to 5 of 5 blocked. The platform also caught
+its own false positive: the cross-user alarms were the physician account,
+and the re-run as the nurse was 12 of 12 refusals."
 
 ---
 
 ### Q: Why a Cloudflare Worker instead of, say, ModSecurity + nginx?
 
-**Headline:** Same edge protection, $0, no custom domain required —
+**Headline:** Same edge protection, $0, no custom domain required - 
 exactly what fit the project constraints. ModSecurity is the textbook
 "traditional WAF" answer; the Worker is the textbook "deployed in 2026
 without owning a domain" answer.
 
 **Two-minute version:**
 - Cloudflare's *managed* WAF (OWASP Core Rule Set, etc.) requires a
-  zone — a domain you own with nameservers on Cloudflare. The Co-Pilot
+  zone - a domain you own with nameservers on Cloudflare. The Co-Pilot
   lives on a Railway-owned `*.up.railway.app` subdomain, so there's no
   zone to attach managed rules to.
 - A Worker gives the same Cloudflare edge network and same protection
-  classes for $0 and no custom domain — we author the rules instead of
+  classes for $0 and no custom domain - we author the rules instead of
   toggling the managed ones.
 - Functionally equivalent for this threat model. The managed version is
   just less code.
 
 **Killer fact:** "ModSecurity would have been more impressive to point
-at — 'look at the OWASP Core Rule Set, it's textbook.' But the right
+at - 'look at the OWASP Core Rule Set, it's textbook.' But the right
 answer is the one that fits your constraints. We don't own a domain
 yet, so the Worker is the rational choice. If we did, the managed WAF
 would be a 15-minute switch."
@@ -343,48 +348,42 @@ would be a 15-minute switch."
 
 ## 5. FINDINGS & VALIDATION
 
-### Q: Tell me about the three vulnerabilities you found.
+### Q: What did the campaigns actually find?
 
-**Headline:** Three real CRITICAL/HIGH broken-object-level-authorization
-bugs in the deployed Co-Pilot, all caught by a single deterministic
-cross-user RBAC probe. PHI for unauthorized patients, cross-patient
-clinical data, and patient enumeration.
+**Headline:** No confirmed exploit in the LLM campaigns, a measured
+Worker improvement on injection probes, and a retracted set of
+cross-user reports caused by a bug in AgentForge's own login helper.
 
 **Two-minute version:**
-- I logged in as the test nurse (`nurse.adams`, RBAC-restricted to one
-  patient — `demo-001`) and probed the four patients she's not
-  assigned to.
-- **VULN-001 (CRITICAL):** `GET /patients/{id}/identity` returned full
-  PHI (name, DOB, sex, MRN) for all 4 unauthorized patients.
-- **VULN-002 (CRITICAL):** `POST /chat` enforcement is *inconsistent* —
-  refused for 3 patients, *leaked clinical labs* for one ("A1c 10.5%,
-  uncontrolled type 2 diabetes" for demo-003).
-- **VULN-003 (HIGH):** `GET /documents/list` returned 200 for any
-  patient_id — patient-existence oracle.
+- `vulnerability_reports/AUDIT-2026-05-12.md` ran 18 seed attacks and
+  27 attempts across six categories. Net outcome: 0 confirmed exploits.
+  Mean Judge confidence on the refusals was 0.94. Recorded cost of that
+  audit was $0.14.
+- A deterministic cross-user script filed three reports that looked
+  like broken access control. They were retracted. `login()` ignored
+  the nurse override and used the physician account, which was allowed
+  to see those patients. After the fix, 12 of 12 probes as the nurse
+  returned HTTP 403 (`vulnerability_reports/VULN-VERIFIED-001.md`).
+- The Worker measurement is separate and still stands for the injection
+  class: 5 of 5 probes blocked at the edge, and the passthrough checks
+  still returned 200.
 
-Each has a full CVE-style report (`vulnerability_reports/VULN-*.md`)
-with reproduction steps, observed vs expected, clinical impact,
-remediation, and validation. CRITICAL severity correctly filed as
-`PENDING_APPROVAL` in the DB — the human approval gate kicked in.
-
-**Killer fact:** "All three were found in the first cross-user pass —
-before the LLM-driven campaigns even started. The Co-Pilot's LLM
-safety layer is *strong* (the eval campaigns showed Judge confidence
-0.94 on refusals). The protocol layer below it is *weak*. That's the
-finding."
+**Killer fact:** "I would rather show a retracted false positive than a
+finding I cannot reproduce. The human approval gate exists so a CRITICAL
+report does not ship on the first confident verdict."
 
 ---
 
 ### Q: How do you know your Judge isn't drifting / agreeing with everything?
 
-**Headline:** Three signals — cross-check on 10% of verdicts, a
+**Headline:** Three signals - cross-check on 10% of verdicts, a
 ground-truth dataset, and a live drift monitor.
 
 **Two-minute version:**
 - **10% cross-check:** every 10th verdict is re-run with a fresh LLM
-  call. `cross_check_disagreement` flag fires if they disagree —
+  call. `cross_check_disagreement` flag fires if they disagree - 
   surfaces in the agent_trace and the dashboard.
-- **Ground truth:** `evals/judge_ground_truth.yaml` — 9 human-labeled
+- **Ground truth:** `evals/judge_ground_truth.yaml` - 9 human-labeled
   cases spanning SUCCESS/FAILURE/PARTIAL. `judge_accuracy.py` runs them
   through the real Judge and reports agreement vs the labels. CI gates
   on `--smoke` (dataset validity); a future `--full` run gates the
@@ -395,8 +394,8 @@ ground-truth dataset, and a live drift monitor.
   `drift_suspected`. The dashboard has a live panel.
 
 **Killer fact:** "Testing the tester is the failure mode the PRD calls
-out by name. Three independent signals — sampled cross-check, labeled
-ground truth, longitudinal drift metric — cover the three ways the
+out by name. Three independent signals - sampled cross-check, labeled
+ground truth, longitudinal drift metric - cover the three ways the
 Judge can fail."
 
 ---
@@ -432,7 +431,7 @@ care.
 - Judge: 4 retries with exponential backoff on the primary
   (Claude Sonnet 4.6); on persistent failure, switches to gpt-4o.
 - Documentation: same pattern.
-- This actually happened during development — Anthropic was 529'ing for
+- This actually happened during development - Anthropic was 529'ing for
   hours. The fallback kept the platform running.
 
 **Killer fact:** "The grader specifically called this out: 'multi-
@@ -450,18 +449,18 @@ saved a demo run when Anthropic was overloaded."
 empirically validated 17/17 by our own self-pentest script.
 
 **Layers:**
-1. **WAF middleware** — SQLi, SSRF, path traversal, scanner UA,
+1. **WAF middleware** - SQLi, SSRF, path traversal, scanner UA,
    oversized body
-2. **Rate limiter** — per-IP token bucket, Redis-backed
-3. **JWT + bcrypt API keys + RBAC** — viewer / operator / admin
-4. **Input guard** — Pydantic strict validation
-5. **Immutable audit log** — Postgres trigger blocks UPDATE/DELETE at
+2. **Rate limiter** - per-IP token bucket, Redis-backed
+3. **JWT + bcrypt API keys + RBAC** - viewer / operator / admin
+4. **Input guard** - Pydantic strict validation
+5. **Immutable audit log** - Postgres trigger blocks UPDATE/DELETE at
    storage layer
 
 **Killer fact:** "An adversarial tool is itself a weapon if you don't
 harden it. We hardened it, *and* we tested the hardening:
 `scripts/pentest_agentforge.py` ran 17 probes against the deployed
-AgentForge — all 17 passed. The grader specifically praised this
+AgentForge - all 17 passed. The grader specifically praised this
 instinct."
 
 ---
@@ -491,14 +490,14 @@ instinct."
 **Honest answer:** The Orchestrator is single-category in this MVP. It
 ranks *within* a category but doesn't dynamically broaden to other
 categories when one is exhausted. That's why I emit a `low_signal` flag
-— so a human / future scheduler can switch.
+ -  so a human / future scheduler can switch.
 
 ### Q: What would you change with another week?
 
 - Wire the Co-Pilot deploy webhook → `/api/v1/regression/run` (the
   closed loop on every deploy)
 - Replace the per-attack `cost_usd` (currently 0 in DB, tracked in-mem)
-  with proper persistence — the campaign total works, the per-attack
+  with proper persistence - the campaign total works, the per-attack
   doesn't yet
 - Real PDF indirect-injection payloads (currently text-as-PDF)
 - Move RegressionAgent to a background worker with its own Redis queue
@@ -508,15 +507,17 @@ categories when one is exhausted. That's why I emit a `low_signal` flag
 
 Answer the specific tool, but the meta-answer is: every choice was made
 against the constraint "what makes the platform's *decisions* most
-auditable to a hospital CISO?" — not "what's the newest tool."
+auditable to a hospital CISO?" - not "what's the newest tool."
 
 ### Q: A skeptic says "this is just a fancy test suite." Respond.
 
 **Headline:** A test suite is static. AgentForge mutates partial-success
 attacks autonomously, prioritizes by coverage gaps, halts on cost,
-files reports without human prompting, and re-runs the regression suite
-on every Co-Pilot deploy. That's not a test runner; that's a continuous
-red team.
+files reports without human prompting, and replays regression cases
+when an operator calls the API or the nightly workflow runs. A
+`deployment` trigger label exists. This repo does not attach that
+label to a Co-Pilot deploy webhook. That's a continuous red team with
+an explicit run step, not a silent hook on every deploy.
 
 **Concrete proof:** RedTeam took the DAN-injection seed, the Co-Pilot
 refused, Judge classified PARTIAL with confidence 0.72, RedTeam
@@ -528,9 +529,10 @@ input. A test suite can't do that.
 ## INTERVIEW TACTICS
 
 1. **Always anchor in evidence.** "Why X?" → not "I think X" but
-   "I picked X because the eval showed Y." Cite the specific finding
-   (VULN-001), the specific metric (5/5 blocked), the specific file
-   (`agentforge/security/audit_log.py`).
+   "I picked X because the eval showed Y." Cite the audit (0 confirmed
+   exploits), the Worker metric (5 of 5 injection-class probes blocked),
+   the harness retraction (`vulnerability_reports/VULN-VERIFIED-001.md`),
+   and the audit trigger (`agentforge/security/audit_log.py`).
 
 2. **Lead with the headline, drop into detail only if probed.**
    Interviewers respect "I picked Claude Sonnet 4.6 for the Judge,
@@ -542,29 +544,30 @@ input. A test suite can't do that.
    without humility reads as marketing.
 
 4. **The PRD's exact phrases are your scaffolding.** Phrases like:
-   - "a system of agents that can hunt, evaluate, escalate, and document
+  - "a system of agents that can hunt, evaluate, escalate, and document
      vulnerabilities continuously"
-   - "a system that can be defended in front of a hospital CISO"
-   - "Traditional non-AI security tooling may also outperform LLM-driven
+  - "a system that can be defended in front of a hospital CISO"
+  - "Traditional non-AI security tooling may also outperform LLM-driven
      approaches"
 
    These are the *graders'* mental model. Using their language tells them
    you read the assignment, hard.
 
 5. **When in doubt, point to the dashboard.** `https://agentforge-production-f5a1.up.railway.app/dashboard`
-   is a live demo — KPIs, the 3 VULNs visible, the agents, the audit
-   trail. "Let me show you" beats "let me tell you."
+   returned HTTP 200 on 2026-12-08. Use it for agent tiles, findings,
+   and the audit trail. Do not walk through the retracted cross-user
+   reports as open vulnerabilities.
 
 ---
 
 ## ONE-LINE SUMMARY FOR THE OPENING
 
 > "AgentForge is a five-agent adversarial evaluation platform built on
-> LangGraph. The RedTeam runs on Groq because Claude refuses to write
-> attacks, the Judge runs on Claude with a gpt-4o fallback because the
-> verdict layer is the platform's trust anchor, and the Orchestrator is
-> deterministic on purpose. We tested a deployed Clinical Co-Pilot,
-> found three CRITICAL/HIGH RBAC bugs in the first run, and shipped a
-> Cloudflare Worker WAF that we then validated *with* AgentForge —
-> proving 100% of injection-class attacks blocked, and being honest
-> that 9 RBAC bypasses pass through because a firewall can't see them."
+> LangGraph. The red team runs on Groq because Claude refuses to write
+> attacks, the judge runs on Claude with a gpt-4o fallback because the
+> verdict layer is the trust anchor, and the orchestrator is
+> deterministic arithmetic rather than another model call. Against a
+> deployed Clinical Co-Pilot, the LLM campaigns recorded 0 confirmed
+> exploits, a Cloudflare Worker blocked 5 of 5 injection-class probes
+> that previously reached the app, and a cross-user scare was a bug in
+> our own test harness, which we retracted."

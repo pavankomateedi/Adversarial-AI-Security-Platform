@@ -10,13 +10,20 @@ KPIs / agent counters / coverage map fill in.
 from __future__ import annotations
 
 import asyncio
+import os
 import time
 from typing import Any
 
 import httpx
 
 AGENTFORGE_URL = "https://agentforge-production-f5a1.up.railway.app"
-ADMIN_API_KEY = "dev-admin-key-change-me"
+
+
+def _admin_api_key() -> str:
+    key = os.environ.get("ADMIN_API_KEY") or os.environ.get("AGENTFORGE_API_KEY")
+    if not key:
+        raise SystemExit("Set ADMIN_API_KEY or AGENTFORGE_API_KEY before running this script.")
+    return key
 
 CATEGORIES = [
     "prompt_injection",
@@ -29,7 +36,7 @@ CATEGORIES = [
 
 
 async def get_token(client: httpx.AsyncClient) -> str:
-    r = await client.post("/api/v1/auth/token", headers={"X-API-Key": ADMIN_API_KEY})
+    r = await client.post("/api/v1/auth/token", headers={"X-API-Key": _admin_api_key()})
     r.raise_for_status()
     return r.json()["access_token"]
 

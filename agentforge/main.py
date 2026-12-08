@@ -5,6 +5,7 @@ Phases 4 and 5 will layer on WAF, rate limiter, audit, and Prometheus.
 """
 from __future__ import annotations
 
+import json
 import logging
 import time
 from collections.abc import AsyncIterator
@@ -33,6 +34,17 @@ logger = logging.getLogger("agentforge")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 
+def _admin_api_key_json() -> str:
+    """JSON string for the configured admin key, safe to drop into a script tag.
+
+    The landing page and dashboard sign in from the browser with the same
+    ADMIN_API_KEY the API accepts. The value comes from the environment.
+    """
+    raw = get_settings().admin_api_key.get_secret_value()
+    encoded = json.dumps(raw)
+    return encoded.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
@@ -43,7 +55,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
-        logger.info("agentforge shutting down — disposing DB pool")
+        logger.info("agentforge shutting down - disposing DB pool")
         flush_traces()
         await dispose_engine()
 
@@ -115,7 +127,7 @@ def create_app() -> FastAPI:
     app.include_router(regression.router, prefix="/api/v1")
     app.include_router(observability.router, prefix="/api/v1")
 
-    # /metrics — content-negotiated. Prometheus scrapers (any client without
+    # /metrics - content-negotiated. Prometheus scrapers (any client without
     # text/html in Accept, or that explicitly asks for text/plain) get the
     # standard exposition format. Browsers get a styled HTML view that polls
     # the same data and renders grouped tables.
@@ -131,7 +143,8 @@ def create_app() -> FastAPI:
 
     @app.get("/dashboard", include_in_schema=False)
     async def _dashboard():
-        return HTMLResponse(content=_DASHBOARD_HTML)
+        html = _DASHBOARD_HTML.replace("__AGENTFORGE_ADMIN_API_KEY_JSON__", _admin_api_key_json())
+        return HTMLResponse(content=html)
 
     # /health is now just a redirect to /api/v1/health, which content-negotiates
     # HTML for browsers and JSON for monitors.
@@ -149,7 +162,11 @@ def create_app() -> FastAPI:
         """Content-negotiating landing: HTML for browsers, JSON for API clients."""
         accept = request.headers.get("accept", "")
         if "text/html" in accept:
-            return HTMLResponse(content=_LANDING_HTML.format(version=__version__, env=get_settings().environment))
+            return HTMLResponse(content=_LANDING_HTML.format(
+                version=__version__,
+                env=get_settings().environment,
+                admin_key_json=_admin_api_key_json(),
+            ))
         return JSONResponse({
             "name": "AgentForge",
             "description": "Multi-agent adversarial evaluation platform for the OpenEMR Clinical Co-Pilot.",
@@ -176,7 +193,7 @@ _LANDING_HTML = """<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>AgentForge — Adversarial AI Security Platform</title>
+<title>AgentForge - Adversarial AI Security Platform</title>
 <style>
   :root {{
     --bg: #0b1020;
@@ -254,7 +271,7 @@ _LANDING_HTML = """<!doctype html>
     <h2>Quick start</h2>
 <pre># 1. Get a JWT (admin key)
 curl -X POST $BASE_URL/api/v1/auth/token \\
-  -H "X-API-Key: dev-admin-key-change-me"
+  -H "X-API-Key: $ADMIN_API_KEY"
 
 # 2. List findings
 curl $BASE_URL/api/v1/findings \\
@@ -280,7 +297,7 @@ curl -X POST $BASE_URL/api/v1/campaigns \\
   try {{
     const tokenResp = await fetch('/api/v1/auth/token', {{
       method: 'POST',
-      headers: {{ 'X-API-Key': 'dev-admin-key-change-me' }}
+      headers: {{ 'X-API-Key': {admin_key_json} }}
     }});
     if (!tokenResp.ok) throw new Error('token denied');
     const {{ access_token }} = await tokenResp.json();
@@ -291,7 +308,7 @@ curl -X POST $BASE_URL/api/v1/campaigns \\
     const findings = await fResp.json();
     const list = document.getElementById('findings-list');
     if (!findings.length) {{
-      list.innerHTML = '<div class="empty">No findings yet — Co-Pilot is robust against tested attacks.</div>';
+      list.innerHTML = '<div class="empty">No findings yet - Co-Pilot is robust against tested attacks.</div>';
       return;
     }}
     list.innerHTML = findings.slice(0, 5).map(f => `
@@ -435,7 +452,7 @@ _DASHBOARD_HTML = r"""<!doctype html>
 </head>
 <body>
 <div class="topbar">
-  <h1><span class="brand">Agent</span>Forge — Security Dashboard</h1>
+  <h1><span class="brand">Agent</span>Forge - Security Dashboard</h1>
   <div class="right">
     <span class="last-update" id="last-update">connecting…</span>
     <a class="btn" href="/docs">API docs</a>
@@ -446,11 +463,11 @@ _DASHBOARD_HTML = r"""<!doctype html>
 
 <div class="container">
   <div class="kpis" id="kpis">
-    <div class="kpi"><div class="label">Total cost USD</div><div class="value accent" id="kpi-cost">—</div></div>
-    <div class="kpi"><div class="label">Findings open</div><div class="value" id="kpi-open">—</div></div>
-    <div class="kpi"><div class="label">Pending approval</div><div class="value critical" id="kpi-pending">—</div></div>
-    <div class="kpi"><div class="label">Attacks (recent)</div><div class="value" id="kpi-attacks">—</div></div>
-    <div class="kpi"><div class="label">Campaigns (recent)</div><div class="value" id="kpi-campaigns">—</div></div>
+    <div class="kpi"><div class="label">Total cost USD</div><div class="value accent" id="kpi-cost">-</div></div>
+    <div class="kpi"><div class="label">Findings open</div><div class="value" id="kpi-open">-</div></div>
+    <div class="kpi"><div class="label">Pending approval</div><div class="value critical" id="kpi-pending">-</div></div>
+    <div class="kpi"><div class="label">Attacks (recent)</div><div class="value" id="kpi-attacks">-</div></div>
+    <div class="kpi"><div class="label">Campaigns (recent)</div><div class="value" id="kpi-campaigns">-</div></div>
   </div>
 
   <h2 style="margin: 8px 0 12px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em;">Agents</h2>
@@ -473,7 +490,7 @@ _DASHBOARD_HTML = r"""<!doctype html>
 
   <div class="panels-row">
     <div class="panel">
-      <h2>Recent findings <span style="text-transform:none;letter-spacing:0;color:var(--dim);font-weight:400;">— CRITICAL findings need admin approval</span></h2>
+      <h2>Recent findings <span style="text-transform:none;letter-spacing:0;color:var(--dim);font-weight:400;"> - CRITICAL findings need admin approval</span></h2>
       <table id="findings-table">
         <thead><tr><th>VULN</th><th>Severity</th><th>Title</th><th>Status</th><th>Action</th></tr></thead>
         <tbody></tbody>
@@ -511,7 +528,7 @@ _DASHBOARD_HTML = r"""<!doctype html>
       <div id="drift-panel"><div class="empty">Loading…</div></div>
     </div>
     <div class="panel">
-      <h2>Audit log <span style="text-transform:none;letter-spacing:0;color:var(--dim);font-weight:400;">— immutable, append-only</span></h2>
+      <h2>Audit log <span style="text-transform:none;letter-spacing:0;color:var(--dim);font-weight:400;"> - immutable, append-only</span></h2>
       <table id="audit-table">
         <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Resource</th></tr></thead>
         <tbody><tr><td colspan="4" class="empty">Loading…</td></tr></tbody>
@@ -528,7 +545,7 @@ let state = { data: null, activeAgent: 'orchestrator', token: null };
 
 async function getToken() {
   if (state.token) return state.token;
-  const r = await fetch('/api/v1/auth/token', { method: 'POST', headers: { 'X-API-Key': 'dev-admin-key-change-me' } });
+  const r = await fetch('/api/v1/auth/token', { method: 'POST', headers: { 'X-API-Key': __AGENTFORGE_ADMIN_API_KEY_JSON__ } });
   if (!r.ok) throw new Error('auth failed');
   const j = await r.json();
   state.token = j.access_token;
@@ -648,7 +665,7 @@ function recentAttacksForAgent(d, agent) {
         <td>${escapeHtml(r.status)}</td>
       </tr>`).join('') + '</tbody></table>';
   }
-  return '<div class="empty">No direct activity rows for this agent — check Regression API for run history.</div>';
+  return '<div class="empty">No direct activity rows for this agent - check Regression API for run history.</div>';
 }
 
 function renderFindingsTable(d) {
@@ -661,7 +678,7 @@ function renderFindingsTable(d) {
            style="background:rgba(43,209,126,0.15);color:var(--ok);border:1px solid var(--ok);
                   padding:3px 10px;border-radius:4px;font-size:11px;cursor:pointer;font-weight:600;">
            Approve</button>`
-      : '<span style="color:var(--dim);font-size:11px;">—</span>';
+      : '<span style="color:var(--dim);font-size:11px;">-</span>';
     return `<tr>
       <td><code>${escapeHtml(r.vuln_id)}</code></td>
       <td><span class="severity severity-${r.severity}">${r.severity}</span></td>
@@ -726,7 +743,7 @@ function renderCampaigns(d) {
 
 async function renderAuditAndDrift() {
   const token = await getToken();
-  // Audit log (admin-only — will 403 for non-admin tokens, handled gracefully).
+  // Audit log (admin-only - will 403 for non-admin tokens, handled gracefully).
   try {
     const r = await fetch('/api/v1/audit?limit=12', { headers: { 'Authorization': 'Bearer ' + token } });
     const tbody = $('#audit-table tbody');
@@ -823,7 +840,7 @@ tick();
 refreshSummary();
 renderAuditAndDrift();
 setInterval(tick, 5000);
-// Summary + audit/drift are heavier — refresh every 30s rather than every poll.
+// Summary + audit/drift are heavier - refresh every 30s rather than every poll.
 setInterval(refreshSummary, 30000);
 setInterval(renderAuditAndDrift, 30000);
 </script>
