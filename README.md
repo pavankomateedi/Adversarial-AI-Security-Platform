@@ -2,6 +2,10 @@
 
 **A five-agent platform that red-teams an AI system, scores the responses against per-category rubrics, writes CVE-style reports, and replays confirmed cases on demand and on a nightly schedule.**
 
+![Local demo: landing page, dashboard, approval gate, coverage, and health](docs/demo.gif)
+
+About 40 seconds, recorded locally with Playwright against synthetic rows in a local database. The curl block uses `$ADMIN_API_KEY` and `$TOKEN` as placeholders. No live credential is on screen. The dollar amounts in the GIF are seed data for the recording, not the measured costs in the results section below.
+
 It targets the OpenEMR Clinical Co-Pilot from the same Gauntlet AI case study (Week 1 and Week 2). AgentForge is the Week 3 adversarial counterpart. Authorization and scope are in [PENTEST_AUTHORIZATION.md](PENTEST_AUTHORIZATION.md). Patient data in that engagement was synthetic (`demo-001` through `demo-005`).
 
 ## Deployed
